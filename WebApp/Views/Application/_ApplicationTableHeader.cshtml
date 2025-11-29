@@ -1,0 +1,334 @@
+﻿@model Services.ServiceModels.PaginatedList<Services.ServiceModels.ApplicationViewModel>
+@using Data.Models
+@using static Resources.Constants.SvgIcons
+
+@{
+    ViewData["Title"] = "Application List";
+
+    string search = ViewData["Search"] as string;
+    string sortBy = ViewData["SortBy"] as string;
+    string filterByProgram = ViewData["ProgramFilter"] as string;
+    string filterByWorkSetup = ViewData["WorkSetupFilter"] as string;
+    string filterByStatus = ViewData["StatusFilter"] as string;
+
+
+    bool isAdministrative = User.IsInRole("Admin") || User.IsInRole("NLO");
+    bool isRecruiter = User.IsInRole("Recruiter");
+
+    string aspAction = "GetAllApplications";
+
+    var programs = ViewBag.Programs as List<Program>;
+    var workSetups = ViewBag.WorkSetups as List<SetupType>;
+    var statusTypes = ViewBag.AppStatusTypes as List<ApplicationStatusType>;
+
+    int pageIndex = Model.PageIndex;
+    bool hasFilters = !string.IsNullOrEmpty(search) ||
+        !string.IsNullOrEmpty(filterByProgram) ||
+        !string.IsNullOrEmpty(filterByWorkSetup) ||
+        !string.IsNullOrEmpty(filterByStatus);
+
+    var sortByCreatedDate = sortBy == "created_asc" ? "created_desc" : "created_asc";
+    var sortByTitle = sortBy == "title_asc" ? "title_desc" : "title_asc";
+}
+
+<tr>
+    @if (isAdministrative || isRecruiter)
+    {
+        <!-- Applicant details -->
+        <th class="px-3 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">ID NO.</th>
+        <th class="py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">@Html.DisplayNameFor(model => model.First().Applicant)</th>
+        <th class="py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">Match Percentage</th>
+        <th class="px-2 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <div class="dropdown relative">
+                <a class="flex cursor-pointer items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(!string.IsNullOrEmpty(filterByProgram) ? "text-[#A04747]" : "")"
+                   href="#" id="statusTypeDropdown"
+                   data-toggle="dropdown"
+                   aria-haspopup="true"
+                   aria-expanded="false">
+                    @if (string.IsNullOrEmpty(filterByProgram))
+                    {
+                        @Html.DisplayNameFor(model => model.First().Applicant.EducationalDetail.Program)
+                    }
+                    else
+                    {
+                        <text>@filterByProgram</text>
+                    }
+                    @Html.Raw(DropdownIcon)
+                </a>
+                <div class="dropdown-menu absolute hidden max-h-[200px] space-y-2 overflow-y-auto pt-1 text-[#625f5f]" aria-labelledby="statusTypeDropdown">
+                    <a class="dropdown-item block px-4 text-sm hover:bg-gray-100"
+                       asp-action="@aspAction"
+                       asp-route-sortBy="@sortBy"
+                       asp-route-search="@search"
+                       asp-route-programFilter=""
+                       asp-route-workSetupFilter="@filterByWorkSetup"
+                       asp-route-statusFilter="@filterByStatus">All</a>
+                    @if (programs != null)
+                    {
+                        foreach (var group in programs.OrderBy(pg => pg.Department.Name).GroupBy(pg => pg.Department.Name))
+                        {
+                            <div class="space-y-2">
+                                <span class="block px-4 pt-2 text-sm font-semibold uppercase tracking-wide text-gray-600">
+                                    @group.Key
+                                </span>
+                                @foreach (var p in group)
+                                {
+                                    <a class="dropdown-item block px-4 text-xs hover:bg-gray-100"
+                                       asp-action="@aspAction"
+                                       asp-route-sortBy="@sortBy"
+                                       asp-route-search="@search"
+                                       asp-route-programFilter="@p.ProgramId"
+                                       asp-route-workSetupFilter="@filterByWorkSetup"
+                                       asp-route-statusFilter="@filterByStatus">
+                                        @p.Name
+                                    </a>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </th>
+
+        <!-- Job title/Position | SORT -->
+        <th class="py-3 pl-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <a asp-action="@aspAction"
+               asp-route-sortBy="@sortByTitle"
+               asp-route-search="@search"
+               asp-route-programFilter="@filterByProgram"
+               asp-route-workSetupFilter="@filterByWorkSetup"
+               asp-route-statusFilter="@filterByStatus"
+               class="flex items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(sortBy == "title_asc" || sortBy == "title_desc"? "text-[#A04747]" : "")">
+                Position
+                @(sortBy == "title_asc" ? Html.Raw(SortUpIcon) : (sortBy == "title_desc" ? Html.Raw(SortDownIcon) : Html.Raw(SortIcon)))
+            </a>
+        </th>
+        @if (isAdministrative)
+        {
+            <!-- Company details -->
+            <th class="px-3 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">@Html.DisplayNameFor(model => model.First().Job.Company)</th>
+        }
+        <!-- Job location -->
+        <th class="px-3 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">@Html.DisplayNameFor(model => model.First().Job.Location)</th>
+        <!-- Setup type | FILTER -->
+        <th class="px-3 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <div class="dropdown relative">
+                <a class="flex cursor-pointer items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(!string.IsNullOrEmpty(filterByWorkSetup) ? "text-[#A04747]" : "")"
+                   href="#" id="statusTypeDropdown"
+                   data-toggle="dropdown"
+                   aria-haspopup="true"
+                   aria-expanded="false">
+                    @if (string.IsNullOrEmpty(filterByWorkSetup))
+                    {
+                        <text>Setup</text>
+                    }
+                    else
+                    {
+                        <text>@filterByWorkSetup</text>
+                    }
+                    @Html.Raw(DropdownIcon)
+                </a>
+                <div class="dropdown-menu absolute hidden max-h-[200px] space-y-2 overflow-y-auto pt-1 text-[#625f5f]" aria-labelledby="statusTypeDropdown">
+                    <a class="dropdown-item block px-4 text-sm hover:bg-gray-100"
+                       asp-action="@aspAction"
+                       asp-route-sortBy="@sortBy"
+                       asp-route-search="@search"
+                       asp-route-programFilter="@filterByProgram"
+                       asp-route-workSetupFilter=""
+                       asp-route-statusFilter="@filterByStatus">All</a>
+                    @if (workSetups != null)
+                    {
+                        foreach (var ws in workSetups)
+                        {
+                            <a class="dropdown-item block px-4 py-2 text-sm hover:bg-gray-100"
+                               asp-action="@aspAction"
+                               asp-route-sortBy="@sortBy"
+                               asp-route-search="@search"
+                               asp-route-programFilter="@filterByProgram"
+                               asp-route-workSetupFilter="@ws.SetupTypeId"
+                               asp-route-statusFilter="@filterByStatus">@ws.Name</a>
+                        }
+                    }
+                </div>
+            </div>
+        </th>
+
+        <!-- Application date | SORT -->
+        <th class="py-3 pl-2 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <a asp-action="@aspAction"
+               asp-route-sortBy="@sortByCreatedDate"
+               asp-route-search="@search"
+               asp-route-programFilter="@filterByProgram"
+               asp-route-workSetupFilter="@filterByWorkSetup"
+               asp-route-statusFilter="@filterByStatus"
+               class="flex items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(sortBy == "created_asc" || sortBy == "created_desc"? "text-[#A04747]" : "")">
+                @Html.DisplayNameFor(model => model.First().CreatedDate)
+                @(sortBy == "created_asc" ? Html.Raw(SortUpIcon) : (sortBy == "created_desc" ? Html.Raw(SortDownIcon) : Html.Raw(SortIcon)))
+            </a>
+        </th>
+        <!-- Application Status | FILTER -->
+        <th class="px-3 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <div class="dropdown relative">
+                <a class="flex cursor-pointer items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(!string.IsNullOrEmpty(filterByStatus) ? "text-[#A04747]" : "")"
+                   href="#" id="statusTypeDropdown"
+                   data-toggle="dropdown"
+                   aria-haspopup="true"
+                   aria-expanded="false">
+                    @if (string.IsNullOrEmpty(filterByStatus))
+                    {
+                        <text>Status</text>
+                    }
+                    else
+                    {
+                        <text>@filterByStatus</text>
+                    }
+                    @Html.Raw(DropdownIcon)
+                </a>
+                <div class="dropdown-menu absolute hidden max-h-[200px] space-y-2 overflow-y-auto pt-1 text-[#625f5f]" aria-labelledby="statusTypeDropdown">
+                    <a class="dropdown-item block px-4 text-sm hover:bg-gray-100"
+                       asp-action="@aspAction"
+                       asp-route-sortBy="@sortBy"
+                       asp-route-search="@search"
+                       asp-route-programFilter="@filterByProgram"
+                       asp-route-workSetupFilter="@filterByWorkSetup"
+                       asp-route-statusFilter="">All</a>
+                    @if (statusTypes != null)
+                    {
+                        foreach (var st in statusTypes)
+                        {
+                            <a class="dropdown-item block px-4 py-2 text-sm hover:bg-gray-100"
+                               asp-action="@aspAction"
+                               asp-route-sortBy="@sortBy"
+                               asp-route-search="@search"
+                               asp-route-programFilter="@filterByProgram"
+                               asp-route-workSetupFilter="@filterByWorkSetup"
+                               asp-route-statusFilter="@st.ApplicationStatusTypeId">@st.Name</a>
+                        }
+                    }
+                </div>
+            </div>
+        </th>
+    }
+    else
+    {
+        <!-- Job title | SORT -->
+        <th class="px-6 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <a asp-action="@aspAction"
+               asp-route-sortBy="@sortByTitle"
+               asp-route-search="@search"
+               asp-route-programFilter="@filterByProgram"
+               asp-route-workSetupFilter="@filterByWorkSetup"
+               asp-route-statusFilter="@filterByStatus"
+               class="flex items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(sortBy == "title_asc" || sortBy == "title_desc"? "text-[#A04747]" : "")">
+                POSITION
+                @(sortBy == "title_asc" ? Html.Raw(SortUpIcon) : (sortBy == "title_desc" ? Html.Raw(SortDownIcon) : Html.Raw(SortIcon)))
+            </a>
+        </th>
+        <!-- Match Percentage -->
+        <th class="px-6 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">Match Percentage</th>
+        <!-- Company details -->
+        <th class="px-6 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">@Html.DisplayNameFor(model => model.First().Job.Company)</th>
+        <!-- Job location -->
+        <th class="px-6 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">@Html.DisplayNameFor(model => model.First().Job.Location)</th>
+        <!-- Setup type | FILTER -->
+        <th class="px-6 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <div class="dropdown relative">
+                <a class="flex cursor-pointer items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(!string.IsNullOrEmpty(filterByWorkSetup) ? "text-[#A04747]" : "")"
+                   href="#" id="statusTypeDropdown"
+                   data-toggle="dropdown"
+                   aria-haspopup="true"
+                   aria-expanded="false">
+                    @if (string.IsNullOrEmpty(filterByWorkSetup))
+                    {
+                        <text>Work Setup</text>
+                    }
+                    else
+                    {
+                        <text>@filterByWorkSetup</text>
+                    }
+                    @Html.Raw(DropdownIcon)
+                </a>
+                <div class="dropdown-menu absolute hidden max-h-[200px] space-y-2 overflow-y-auto pt-1 text-[#625f5f]" aria-labelledby="statusTypeDropdown">
+                    <a class="dropdown-item block px-4 text-sm hover:bg-gray-100"
+                       asp-action="@aspAction"
+                       asp-route-sortBy="@sortBy"
+                       asp-route-search="@search"
+                       asp-route-programFilter="@filterByProgram"
+                       asp-route-workSetupFilter=""
+                       asp-route-statusFilter="@filterByStatus">All</a>
+                    @if (workSetups != null)
+                    {
+                        foreach (var ws in workSetups)
+                        {
+                            <a class="dropdown-item block px-4 py-2 text-sm hover:bg-gray-100"
+                               asp-action="@aspAction"
+                               asp-route-sortBy="@sortBy"
+                               asp-route-search="@search"
+                               asp-route-programFilter="@filterByProgram"
+                               asp-route-workSetupFilter="@ws.SetupTypeId"
+                               asp-route-statusFilter="@filterByStatus">@ws.Name</a>
+                        }
+                    }
+                </div>
+            </div>
+        </th>
+        <!-- Application date | SORT -->
+        <th class="px-3 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <a asp-action="@aspAction"
+               asp-route-sortBy="@sortByCreatedDate"
+               asp-route-search="@search"
+               asp-route-programFilter="@filterByProgram"
+               asp-route-workSetupFilter="@filterByWorkSetup"
+               asp-route-statusFilter="@filterByStatus"
+               class="flex items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(sortBy == "created_asc" || sortBy == "created_desc"? "text-[#A04747]" : "")">
+                @Html.DisplayNameFor(model => model.First().CreatedDate)
+                @(sortBy == "created_asc" ? Html.Raw(SortUpIcon) : (sortBy == "created_desc" ? Html.Raw(SortDownIcon) : Html.Raw(SortIcon)))
+            </a>
+        </th>
+        <!-- Application Status | FILTER -->
+        <th class="py-3 pl-6 text-xs font-medium uppercase tracking-wider text-[#625f5f]">
+            <div class="dropdown relative">
+                <a class="flex cursor-pointer items-center text-[#625f5f] hover:!no-underline hover:text-[#A04747] @(!string.IsNullOrEmpty(filterByStatus) ? "text-[#A04747]" : "")"
+                   href="#" id="statusTypeDropdown"
+                   data-toggle="dropdown"
+                   aria-haspopup="true"
+                   aria-expanded="false">
+                    @if (string.IsNullOrEmpty(filterByStatus))
+                    {
+                        <text>Status</text>
+                    }
+                    else
+                    {
+                        <text>@filterByStatus</text>
+                    }
+                    @Html.Raw(DropdownIcon)
+                </a>
+                <div class="dropdown-menu absolute hidden max-h-[200px] space-y-2 overflow-y-auto pt-1 text-[#625f5f]" aria-labelledby="statusTypeDropdown">
+                    <a class="dropdown-item block px-4 text-sm hover:bg-gray-100"
+                       asp-action="@aspAction"
+                       asp-route-sortBy="@sortBy"
+                       asp-route-search="@search"
+                       asp-route-programFilter="@filterByProgram"
+                       asp-route-workSetupFilter="@filterByWorkSetup"
+                       asp-route-statusFilter="">All</a>
+                    @if (statusTypes != null)
+                    {
+                        foreach (var st in statusTypes)
+                        {
+                            <a class="dropdown-item block px-4 py-2 text-sm hover:bg-gray-100"
+                               asp-action="@aspAction"
+                               asp-route-sortBy="@sortBy"
+                               asp-route-search="@search"
+                               asp-route-programFilter="@filterByProgram"
+                               asp-route-workSetupFilter="@filterByWorkSetup"
+                               asp-route-statusFilter="@st.ApplicationStatusTypeId">@st.Name</a>
+                        }
+                    }
+                </div>
+            </div>
+        </th>
+        <!-- Recruiter details -->
+        <th class="px-6 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">@Html.DisplayNameFor(model => model.First().Job.PostedBy)</th>
+    }
+    <th class="px-6 py-3 text-xs font-medium uppercase tracking-wider text-[#625f5f]">Action</th>
+</tr>

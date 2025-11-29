@@ -1,0 +1,307 @@
+﻿@model Services.ServiceModels.JobViewModel
+@using System.Security.Claims
+@using Data.Models;
+@using Humanizer;
+@using System.Text.Json;
+@using Services.Services
+@using static Resources.Constants.SvgIcons
+
+@{
+    ViewData["Title"] = Model.Title;
+    await Html.RenderPartialAsync("_EditJobModal", Model);
+    await Html.RenderPartialAsync("_ConfirmApplyModal", Model);
+
+    var userId = ViewBag.UserId;
+    string aspAction = string.Empty;
+
+    bool isAdmin = User.IsInRole("Admin") || User.IsInRole("NLO");
+    bool isRecruiter = User.IsInRole("Recruiter");
+
+    if (isAdmin) aspAction = "GetAllJobsAdmin";
+    else if (isRecruiter) aspAction = "GetAllJobsRecruiter";
+    else aspAction = "GetAllJobsApplicant";
+
+    var Programs = ViewBag.Programs as List<Program>;
+    var SkillsSoft = ViewBag.SkillsSoft as List<Skill>;
+    var SkillsTechnical = ViewBag.SkillsTechnical as List<Skill>;
+    var SkillsCertification = ViewBag.SkillsCertification as List<Skill>;
+}
+
+<div class="flex flex-col  @(User.IsInRole("Applicant") ? "pt-20 pb-4 max-w-7xl max-h-screen min-h-screen mx-auto overflow-hidden" : "size-full bg-gray-100")">
+    <div class="mb-2 w-full justify-between">
+        <div class="w-full rounded-lg bg-white p-6 px-12 shadow-sm">
+            <div class="flex justify-between">
+                <button type="button" id="back-button" class="flex items-center text-xs font-semibold text-[#7A1515] hover:text-[#A04747] focus:!outline-none">
+                    @Html.Raw(BackIcon) Back
+                </button>
+            </div>
+
+            <div class="flex justify-between">
+                <div class="font-bold text-[40px] text-[#7A1515]">@Model.Title</div>
+
+                <!-- Action Buttons Placeholders Only-->
+                <div class="flex justify-between space-x-4 p-2">
+                    @if (User.IsInRole("Applicant"))
+                    {
+                        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+                        if (Model.HasClosedApplication)
+                        {
+                            <a href="@Url.Action("GetApplication", "Application", new { id = Model.ApplicationId })" 
+                                class="flex items-center font-semibold italic hover:!no-underline @(Model.ApplicationStatus == "Rejected" ? "text-red-500 hover:text-red-600" : "text-green-500 hover:text-green-600")">
+                                Application @Model.ApplicationStatus
+                            </a>
+                        }
+                        else if (Model.HasActiveApplication)
+                        {
+                            <!-- View Application -->
+                            <button onclick="location.href='@Url.Action("GetApplication", "Application",
+                                        new { id = Model.ApplicationId })'"
+                                    class="flex items-center rounded bg-[#7A1515] px-4 py-2 font-semibold text-white hover:bg-[#A04747]">
+                                @Html.Raw(DetailsIcon) View Application
+                            </button>
+                        } 
+                        else if(Model.HasWithdrawnApplication && Model.CanReapply)
+                        {
+                            <!-- Reapply Button -->
+                            <button onclick="applyJobHandler('@Model.JobId', '@Model.Title')"
+                                    class="flex items-center rounded bg-[#7A1515] px-4 py-2 font-semibold text-white hover:bg-[#A04747]">
+                                @Html.Raw(ApplyIcon) Reapply
+                            </button>
+                        }
+                        else
+                        {
+                            <!-- Apply Button -->
+                            <button onclick="applyJobHandler('@Model.JobId', '@Model.Title')"
+                                    class="flex items-center rounded bg-[#7A1515] px-4 py-2 font-semibold text-white hover:bg-[#A04747]">
+                                @Html.Raw(ApplyIcon) Apply
+                            </button>
+                        }
+                        <!-- Save -->
+                        <button onclick="featureUnavailable()"
+                                class="flex items-center rounded-md px-3 py-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700">
+                            @Html.Raw(BookmarkHollowIcon)
+                        </button>
+                    }
+                    else if (User.IsInRole("Recruiter") && string.Equals(userId, Model.PostedById) || isAdmin)
+                    {
+                        <!-- Edit Button -->
+                        <button class="flex items-center rounded bg-[#7A1515] px-4 py-2 font-semibold text-white hover:bg-[#A04747]"
+                                data-toggle="modal"
+                                data-target="#editJobModal">
+                            @Html.Raw(UpdateIcon) Update
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <!-- Second Row: Company Name and Date Posted -->
+            <div class="w-full text-sm text-gray-700">
+                <div class="">
+                    <span>
+                        @Model.PostedBy.User?.FirstName - @Model.Company.Name
+                    </span>
+
+                    <!-- Date Created -->
+                    <div class="text-xs text-gray-500" title="@Model.UpdatedDate">
+                        Updated
+                        @(Model.UpdatedDate == DateTime.MinValue ? "Date Not Available" : Model.UpdatedDate.ToUniversalTime().Humanize())
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--MAIN CONTENT W/SIDEBAR-->
+    <div class="flex flex-grow overflow-hidden">
+        <!-- Job Listings Section -->
+        <div class="mr-2 w-full overflow-auto rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+            <h2 class="mb-2 pl-4 text-2xl font-bold text-gray-500">Job Details</h2>
+
+            <!-- Main Content -->
+            <div class="gap-6 px-4 pb-4">
+                <!-- Job Matches -->
+                @if (!User.IsInRole("Applicant"))
+                {
+                    <div class="mb-3 cursor-default rounded-xl bg-gray-100 p-1 shadow-md transition-shadow duration-300 hover:shadow-lg">
+                        <div class="rounded-xl border bg-white p-4">
+                            <h3 class="mb-4 text-xl font-bold">Job Matches</h3>
+                            @await Html.PartialAsync("_JobMatchesTable", Model.JobMatches)
+                        </div>
+                    </div>
+                }
+
+                <!-- Skills Required -->
+                <div class="mb-3 rounded-xl bg-gray-100 p-1 shadow-md transition-shadow duration-300 hover:shadow-lg">
+                    <div class="cursor-default rounded-xl border bg-white p-4">
+                        <h3 class="mb-4 text-xl font-bold">Skills Required</h3>
+                        <!--Skills-->
+                        <div class="mb-1 flex flex-wrap space-x-3 overflow-auto">
+                            @if (Model.Skills.Any())
+                            {
+                                var skills = Model.Skills.OrderBy(s => s.Name).ToList();
+                                <div class="flex flex-wrap">
+                                    <div class="mb-4 w-full space-y-4">
+                                        <span class="text-lg font-medium">Cultural Skills</span>
+                                        <div class="flex flex-wrap">
+                                            @foreach (var skill in skills.Where(s => s.Type == "Common Skill").ToList())
+                                            {
+                                                <div class="mb-2 mr-2 overflow-hidden whitespace-nowrap rounded-full bg-gray-200 py-1 shadow-sm">
+                                                    <span class="px-3 py-2 text-xs font-semibold shadow-md">@skill.Name</span>
+                                                </div>
+                                                skills.Remove(skill);
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-4 w-full space-y-4">
+                                        <span class="text-lg font-medium">Technical Skills</span>
+                                        <div class="flex flex-wrap">
+                                            @foreach (var skill in skills.Where(s => s.Type == "Specialized Skill").ToList())
+                                            {
+                                                <div class="mb-2 mr-2 overflow-hidden whitespace-nowrap rounded-full bg-gray-200 py-1 shadow-sm">
+                                                    <span class="px-3 py-2 text-xs font-semibold shadow-md">@skill.Name</span>
+                                                </div>
+                                                skills.Remove(skill);
+                                            }
+                                        </div>
+                                    </div>
+
+                                    @if (skills.Any())
+                                    {
+                                        <div class="mb-4 w-full space-y-4">
+                                            <span class="text-lg font-medium">Certifications</span>
+                                            <div class="flex flex-wrap">
+                                                @foreach (var skill in skills)
+                                                {
+                                                    <div class="mb-2 mr-2 overflow-hidden whitespace-nowrap rounded-full bg-gray-200 py-1 shadow-sm">
+                                                        <span class="px-3 py-2 text-xs font-semibold shadow-md">@skill.Name</span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <text>No skills listed</text>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Description -->
+                <div class="rounded-xl bg-gray-100 p-1 shadow-md transition-shadow duration-300 hover:shadow-lg">
+                    <div class="cursor-default rounded-xl border bg-white p-4">
+                        <h3 class="mb-4 text-xl font-bold">About the Job</h3>
+                        <p class="whitespace-pre-wrap text-base text-gray-600">@Model.Description</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Infotab Sidebar -->
+        @await Html.PartialAsync("_InfoTab")
+    </div>
+</div>
+
+@await Html.PartialAsync("_ApplicantDetailsModal")
+
+<div id="tempDataContainer" data-success="@TempData["SuccessMessage"]" data-error="@TempData["ErrorMessage"]"></div>
+<input type="hidden" id="actionUrl" value="@Url.Action("SendApplication", "Application")" />
+<input type="hidden" id="withdrawUrl" value="@Url.Action("WithdrawApplication", "Application")" />
+<input type="hidden" id="baseUrl" value="@Url.Action($"{aspAction}", "Job")" />
+
+@section Scripts {
+    <script src="~/js/toastrNotification.js"></script>
+    <script src="~/js/job.js"></script>
+    <script>
+        window.appData = {
+            existingSkillsS: @Html.Raw(JsonSerializer.Serialize(Model.Skills
+                .Where(s => s.Type == "Common Skill")
+                .Select(s => new { value = s.Name, id = s.SkillId }))),
+            existingSkillsT: @Html.Raw(JsonSerializer.Serialize(Model.Skills
+                .Where(s => s.Type == "Specialized Skill")
+                .Select(s => new { value = s.Name, id = s.SkillId }))),
+            existingSkillsC: @Html.Raw(JsonSerializer.Serialize(Model.Skills
+                .Where(s => s.Type == "Certification")
+                .Select(s => new { value = s.Name, id = s.SkillId }))),
+            existingPrograms: @Html.Raw(JsonSerializer.Serialize(Model.Programs
+                .Select(d => new { value = d.Name, id = d.ProgramId }))),
+            skillsS: @Html.Raw(JsonSerializer.Serialize(SkillsSoft
+                .Select(s => new { value = s.Name, id = s.SkillId }))),
+            skillsT: @Html.Raw(JsonSerializer.Serialize(SkillsTechnical
+                .Select(s => new { value = s.Name, id = s.SkillId }))),
+            skillsC: @Html.Raw(JsonSerializer.Serialize(SkillsCertification
+                .Select(s => new { value = s.Name, id = s.SkillId }))),
+            programs: @Html.Raw(JsonSerializer.Serialize(Programs
+                .Select(d => new { value = d.Name, id = d.ProgramId })))
+        };
+    </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const viewDetailsLinks = document.querySelectorAll('a.view-details');
+
+            viewDetailsLinks.forEach(function (link) {
+                link.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    const id = this.getAttribute('data-id');
+
+                    fetch(`@Url.Action("GetApplicantDetails", "Job")?id=${id}`)
+                        .then(response => response.text())
+                        .then(html => {
+                            const modalContent = document.getElementById('applicantDetailsModalContent');
+                            modalContent.innerHTML = html;
+                            $('#applicantDetailsModal').modal('show');
+                        })
+                        .catch(error => {
+                            console.error('Error:', error);
+                            toastr.error('An error occurred while loading the applicant details.');
+                        });
+                });
+            });
+        });
+
+        function viewResume(id) {
+            const newWindow = window.open('', '_blank');
+
+            fetch(`@Url.Action("GetResume", "Home")?id=${id}`)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Network response was not ok');
+                    }
+                    return response.blob();
+                })
+                .then(blob => {
+                    const url = window.URL.createObjectURL(blob);
+
+                    newWindow.location.href = url;
+
+                    setTimeout(() => {
+                        window.URL.revokeObjectURL(url);
+                    }, 10000);
+                })
+                .catch(error => {
+                    console.error('Error displaying resume:', error);
+                    newWindow.document.write('<p>Failed to load the resume. Please try again later.</p>');
+                });
+        }
+    </script>
+}
+
+@functions {
+    public string GetEmploymentTypeClass(string type)
+    {
+        switch (type.ToLower())
+        {
+            case "full-time":
+                return "bg-green-200 text-green-800";
+            case "part-time":
+                return "bg-orange-200 text-orange-800";
+            case "contract":
+                return "bg-yellow-200 text-yellow-800";
+            default:
+                return "bg-gray-200 text-gray-800";
+        }
+    }
+}

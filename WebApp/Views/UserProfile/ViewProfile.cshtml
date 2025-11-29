@@ -1,0 +1,390 @@
+﻿@model Services.ServiceModels.UserProfileViewModel
+@using static Resources.Constants.SvgIcons
+
+@{
+    ViewData["Title"] = "Profile | GradSync";
+    var fullname = $"{Model.FirstName} {Model.MiddleName} {Model.LastName} {Model.Suffix}";
+    var email = Model.Email;
+    var isRecruiter = User.IsInRole("Recruiter");
+    var isApplicant = User.IsInRole("Applicant");
+    var userName = HttpContextAccessor.HttpContext.User.Identity.Name;
+    var userLastName = HttpContextAccessor.HttpContext.User.FindFirst("LastName")?.Value;
+}
+
+<div class="flex h-full items-center justify-center">
+    <div class="h-[80%] w-full max-w-7xl p-6">
+        <div class="flex h-full">
+            <!-- Sidebar for navigation -->
+            <div class="border-r-2 flex h-full w-1/4 flex-col justify-between overflow-auto bg-white p-4">
+                <div>
+                    <div class="relative mb-6">
+                        <!-- Profile picture section -->
+                        <div class="group relative mx-auto h-24 w-24">
+                            <img id="profile-picture-preview" 
+                                class="h-full w-full rounded-full object-cover shadow"
+                                 src="https://ui-avatars.com/api/?name=@userName+@userLastName&background=A04747&color=fff&format=svg"
+                                 alt="Profile Picture" />
+                            <div id="edit-icon" class="opacity-0 group-hover:opacity-100 pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200">
+                                <div class="rounded-full bg-white p-2 text-gray-500 shadow-md">
+                                    @Html.Raw(UpdateProfilePictureIcon)
+                                </div>
+                            </div>
+                            <input type="file" id="profile-picture" name="ProfilePicture" class="opacity-0 absolute inset-0 h-full w-full cursor-pointer" accept="image/*" />
+                        </div>
+                        <h3 class="mt-4 text-center text-xl font-semibold">@fullname</h3>
+                        <p class="text-center text-gray-600">@email</p>
+
+                        <!-- Save and Clear Buttons -->
+                        <div id="save-clear-buttons" class="absolute right-0 top-0 flex hidden gap-2">
+                            <button id="save-profile-btn">
+                                <div class="rounded-full bg-white p-1 text-green-500 shadow-md">
+                                    @Html.Raw(CheckMarkIcon)
+                                </div>
+                            </button>
+                            <button id="clear-profile-btn">
+                                <div class="rounded-full bg-white p-1 text-red-500 shadow-md">
+                                    @Html.Raw(XMarkIcon)
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Navigation Buttons -->
+                    <div class="flex flex-col space-y-2">
+                        <button class="tab-btn active-tab rounded-md bg-gray-100 p-2 text-left hover:bg-gray-200" data-target="profile-section">
+                            Profile
+                        </button>
+                        @if (User.IsInRole("Applicant"))
+                        {
+                            <button class="tab-btn rounded-md p-2 text-left hover:bg-gray-200" data-target="skills-resume-section">
+                                Skills & Resume
+                            </button>
+                        }
+                        <button class="tab-btn rounded-md p-2 text-left hover:bg-gray-200" data-target="preferences-section">
+                            Preferences
+                        </button>
+                        <button class="tab-btn rounded-md p-2 text-left hover:bg-gray-200" data-target="password-section">
+                            Change Password
+                        </button>
+                    </div>
+                </div>
+                <div class="flex justify-center">
+                    <button class="text-red-500 hover:text-red-700" onclick="featureUnavailable()">Delete Account</button>
+                </div>
+            </div>
+
+            <!-- Content Section -->
+            <div class="w-3/4 overflow-auto bg-white p-6">
+                <!-- SECTION: Profile (default) -->
+                @await Html.PartialAsync("_ProfileSection", Model)
+
+                <!-- SECTION: Skills & Resume -->
+                @await Html.PartialAsync("_QualificationsSection")
+
+                <!-- SECTION: Preferences -->
+                @await Html.PartialAsync("_PreferencesSection", Model)
+
+                <!-- SECTION: Password -->
+                @await Html.PartialAsync("_PasswordSection")
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Values passed to the JS files -->
+<div id="tempDataContainer" data-success="@TempData["SuccessMessage"]" data-error="@TempData["ErrorMessage"]"></div>
+<input type="hidden" id="baseUrl" value="@Url.Action("GetAllUsers", "User")" />
+<input type="hidden" id="resetUrl" value="@Url.Action("ResetPassword", "User")" />
+<input type="hidden" id="deleteUrl" value="@Url.Action("Delete", "User")" />
+
+@section Scripts {
+    <script src="~/js/toastrNotification.js"></script>
+    <script>
+        document.getElementById('profile-picture').addEventListener('change', function () {
+            const file = this.files[0];
+            const saveClearButtons = document.getElementById('save-clear-buttons');
+            const profilePicturePreview = document.getElementById('profile-picture-preview');
+    
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    profilePicturePreview.setAttribute('src', e.target.result);
+                };
+                reader.readAsDataURL(file);
+                saveClearButtons.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('clear-profile-btn').addEventListener('click', function () {
+            document.getElementById('profile-picture-preview').setAttribute('src', 'https://ui-avatars.com/api/?name=@userName+@userLastName&background=A04747&color=fff&format=svg');
+            document.getElementById('save-clear-buttons').classList.add('hidden');
+            document.getElementById('profile-picture').value = '';
+        });
+
+        document.getElementById('save-profile-btn').addEventListener('click', function () {
+            toastr.error("Feature unavailable.");
+            document.getElementById('profile-picture-preview').setAttribute('src', 'https://ui-avatars.com/api/?name=@userName+@userLastName&background=A04747&color=fff&format=svg');
+            document.getElementById('save-clear-buttons').classList.add('hidden');
+            document.getElementById('profile-picture').value = '';
+        });
+    </script>
+    <script>
+        const tabs = document.querySelectorAll('.tab-btn');
+        const contents = document.querySelectorAll('.tab-content');
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                // Remove active class from all tabs
+                tabs.forEach(btn => btn.classList.remove('active-tab', 'bg-gray-100'));
+                // Hide all content
+                contents.forEach(content => content.classList.add('hidden'));
+
+                // Show the target content and add active class
+                const target = tab.getAttribute('data-target');
+                document.getElementById(target).classList.remove('hidden');
+                tab.classList.add('active-tab', 'bg-gray-100');
+            });
+        });
+
+        // Default active tab (Profile section)
+        document.querySelector('.tab-btn[data-target="profile-section"]').click();
+    </script>
+    <script>
+        function formChanged(formId) {
+            const form = document.getElementById(formId);
+            const initialFormData = new FormData(form);
+            let initialValues = {};
+            initialFormData.forEach((value, key) => {
+                initialValues[key] = value;
+            });
+
+            return function () {
+                const currentFormData = new FormData(form);
+                for (let [key, value] of currentFormData.entries()) {
+                    if (initialValues[key] !== value) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+        }
+
+        const hasPreferencesFormChanged = formChanged('preferences-form');
+        const hasPasswordFormChanged = formChanged('password-form');
+
+        // Preferences Form Change Detection
+        document.querySelectorAll('#preferences-form input, #preferences-form select, #preferences-form textarea').forEach(input => {
+            input.addEventListener('input', function () {
+                const saveButton = document.getElementById('save-preferences-btn');
+                const cancelButton = document.getElementById('cancel-preferences-btn');
+                if (hasPreferencesFormChanged()) {
+                    saveButton.classList.remove('hidden');
+                    cancelButton.classList.remove('hidden');
+                } else {
+                    saveButton.classList.add('hidden');
+                    cancelButton.classList.add('hidden');
+                }
+            });
+        });
+
+        document.getElementById('cancel-preferences-btn').addEventListener('click', function () {
+            const form = document.getElementById('preferences-form');
+            form.reset();
+
+            const initialFormData = new FormData(form);
+            let initialValues = {};
+            initialFormData.forEach((value, key) => {
+                initialValues[key] = value;
+            });
+
+            for (let [key, value] of Object.entries(initialValues)) {
+                const element = form.querySelector(`[name="${key}"]`);
+                if (element && (element.tagName === 'SELECT' || element.tagName === 'INPUT' || element.tagName === 'TEXTAREA')) {
+                    element.value = value;
+                }
+            }
+
+            document.getElementById('save-preferences-btn').classList.add('hidden');
+            document.getElementById('cancel-preferences-btn').classList.add('hidden');
+            toastr.info("No changes were made");
+        });
+
+        document.getElementById('save-preferences-btn').addEventListener('click', function () {
+            const form = document.getElementById('preferences-form');
+            const formData = new FormData(form);
+
+            fetch('@Url.Action("UpdateUserProfile")', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+                .then(response => {
+                    if (response.ok) {
+                        location.reload();
+                    } else {
+                        toastr.error('Failed to update preferences.');
+                    }
+                })
+                .catch(error => {
+                    toastr.error('An error occurred. Please try again.');
+                });
+        });
+
+        // Password Form Validation and Change Detection
+        const passwordForm = document.getElementById('password-form');
+        const oldPasswordInput = passwordForm.querySelector('#oldPassword');
+        const newPasswordInput = passwordForm.querySelector('#newPassword');
+        const confirmNewPasswordInput = passwordForm.querySelector('#confirmNewPassword');
+        const oldPasswordValidation = document.getElementById('old-password-validation-message');
+        const newPasswordValidation = document.getElementById('new-password-validation-message');
+        const confirmPasswordValidation = document.getElementById('confirm-password-validation-message');
+
+        let oldPasswordTouched = false;
+        let newPasswordTouched = false;
+        let confirmPasswordTouched = false;
+
+        function validatePasswordInput(input) {
+            let isValid = true;
+            const oldPasswordValue = oldPasswordInput.value;
+            const newPasswordValue = newPasswordInput.value;
+            const confirmNewPasswordValue = confirmNewPasswordInput.value;
+
+            if (input === oldPasswordInput || oldPasswordTouched) {
+                if (!oldPasswordValue) {
+                    oldPasswordValidation.textContent = 'Old password cannot be empty.';
+                    oldPasswordValidation.classList.remove('hidden');
+                    isValid = false;
+                } else {
+                    oldPasswordValidation.classList.add('hidden');
+                }
+            }
+
+            if ((input === newPasswordInput || newPasswordTouched) && oldPasswordTouched) {
+                if (!newPasswordValue) {
+                    newPasswordValidation.textContent = 'New password cannot be empty.';
+                    newPasswordValidation.classList.remove('hidden');
+                    isValid = false;
+                } else if (newPasswordValue.length < 6) {
+                    newPasswordValidation.textContent = 'New password must be at least 6 characters long.';
+                    newPasswordValidation.classList.remove('hidden');
+                    isValid = false;
+                } else if (newPasswordValue === oldPasswordValue) {
+                    newPasswordValidation.textContent = 'Cannot be the same as the old password.';
+                    newPasswordValidation.classList.remove('hidden');
+                    isValid = false;
+                } else {
+                    newPasswordValidation.classList.add('hidden');
+                }
+            }
+
+            if ((input === confirmNewPasswordInput || confirmPasswordTouched) && newPasswordTouched) {
+                if (newPasswordValue !== confirmNewPasswordValue) {
+                    confirmPasswordValidation.textContent = 'Does not match with new password.';
+                    confirmPasswordValidation.classList.remove('hidden');
+                    isValid = false;
+                } else {
+                    confirmPasswordValidation.classList.add('hidden');
+                }
+            }
+
+            return isValid;
+        }
+
+        oldPasswordInput.addEventListener('input', () => {
+            oldPasswordTouched = true;
+            validatePasswordInput(oldPasswordInput);
+            togglePasswordButtons();
+        });
+
+        newPasswordInput.addEventListener('input', () => {
+            newPasswordTouched = true;
+            validatePasswordInput(newPasswordInput);
+            togglePasswordButtons();
+        });
+
+        confirmNewPasswordInput.addEventListener('input', () => {
+            confirmPasswordTouched = true;
+            validatePasswordInput(confirmNewPasswordInput);
+            togglePasswordButtons();
+        });
+
+        function togglePasswordButtons() {
+            const saveButton = document.getElementById('save-password-btn');
+            const cancelButton = document.getElementById('cancel-password-btn');
+            if (hasPasswordFormChanged()) {
+                saveButton.classList.remove('hidden');
+                cancelButton.classList.remove('hidden');
+            } else {
+                saveButton.classList.add('hidden');
+                cancelButton.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('cancel-password-btn').addEventListener('click', function () {
+            passwordForm.reset();
+            oldPasswordValidation.classList.add('hidden');
+            newPasswordValidation.classList.add('hidden');
+            confirmPasswordValidation.classList.add('hidden');
+
+            oldPasswordTouched = false;
+            newPasswordTouched = false;
+            confirmPasswordTouched = false;
+
+            document.getElementById('save-password-btn').classList.add('hidden');
+            document.getElementById('cancel-password-btn').classList.add('hidden');
+            toastr.info("No changes were made");
+        });
+
+        document.getElementById('save-password-btn').addEventListener('click', function () {
+            const isOldPasswordValid = validatePasswordInput(oldPasswordInput);
+            const isNewPasswordValid = validatePasswordInput(newPasswordInput);
+            const isConfirmPasswordValid = validatePasswordInput(confirmNewPasswordInput);
+
+            if (!isOldPasswordValid || !isNewPasswordValid || !isConfirmPasswordValid) {
+                return;
+            }
+
+            const formData = new FormData(passwordForm);
+
+            fetch('@Url.Action("UpdatePassword")', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+                .then(response => {
+                    if (response.ok) {
+                        location.reload();
+                    } else {
+                        toastr.error('Failed to update password.');
+                    }
+                })
+                .catch(error => {
+                    toastr.error('An error occurred. Please try again.');
+                });
+        });
+    </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const toggleButtons = document.querySelectorAll('.toggle-preferences');
+
+            toggleButtons.forEach(button => {
+                button.addEventListener('click', function () {
+                    const targetContent = document.querySelector(this.dataset.target);
+                    const targetIcon = document.querySelector(this.dataset.icon);
+
+                    if (targetContent.classList.contains('hidden')) {
+                        targetContent.classList.remove('hidden');
+                        targetIcon.style.transform = 'rotate(180deg)';
+                    } else {
+                        targetContent.classList.add('hidden');
+                        targetIcon.style.transform = 'rotate(0deg)';
+                    }
+                });
+            });
+        });
+    </script>
+}

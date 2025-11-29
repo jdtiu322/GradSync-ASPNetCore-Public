@@ -1,0 +1,319 @@
+﻿@model Services.ServiceModels.PaginatedList<Services.ServiceModels.UserViewModel>
+@using Humanizer
+@using static Resources.Constants.SvgIcons
+
+@{
+    ViewData["Title"] = "User Management | GradSync";
+    await Html.RenderPartialAsync("_AddUserModal", new Services.ServiceModels.UserViewModel());
+    await Html.RenderPartialAsync("_ResetPasswordModal");
+    await Html.RenderPartialAsync("_DeleteModal");
+
+    string aspAction = "GetAllUsers";
+    string search = ViewData["Search"] as string;
+    string sortBy = ViewData["SortBy"] as string;
+    string role = ViewData["Role"] as string;
+    bool? verified = ViewData["Verified"] as bool?;
+    int pageIndex = Model.PageIndex;
+
+    string sortByName = sortBy == "name_asc" ? "name_desc" : "name_asc";
+    string sortByEmail = sortBy == "email_asc" ? "email_desc" : "email_asc";
+
+    bool hasFilters = !string.IsNullOrEmpty(search) ||
+        !string.IsNullOrEmpty(role) ||
+        verified.HasValue;
+}
+
+
+<div class="h-full w-full p-6">
+    <div class="flex items-center justify-between">
+        <h1 class="pb-8 text-left text-4xl font-bold text-[#7A1515]">User Management</h1>
+
+        <!-- Search and Add User Button -->
+        <div class="flex items-center pb-8">
+            @if (hasFilters)
+            {
+                <form method="get" asp-action="@aspAction">
+                    <button type="submit" class="mr-2 rounded bg-gray-300 px-2 py-1 text-white">
+                        &times;
+                    </button>
+                </form>
+            }
+            <form method="get" asp-action="@aspAction" class="flex items-center space-x-2">
+                @await Component.InvokeAsync("SearchInput", new { searchValue = search, placeholder = "Search by name or email" })
+                <input type="hidden" name="sortBy" value="@sortBy" />
+                <input type="hidden" name="role" value="@role" />
+                <input type="hidden" name="verified" value="@verified" />
+            </form>
+
+            @if (User.IsInRole("Admin"))
+            {
+                <button type="button"
+                        class="ml-4 flex items-center rounded-md bg-[#7A1515] px-4 py-2 font-semibold text-white hover:bg-[#A04747]" data-toggle="modal" data-target="#addUserModal">
+                    @Html.Raw(AddIcon)New User
+                </button>
+            }
+        </div>
+    </div>
+
+    <!-- User Table -->
+    <div class="h-[75vh] overflow-auto rounded-lg bg-[#F5F7F8]">
+        <table class="min-w-full table-auto rounded-lg bg-white">
+            <thead class="rounded-md bg-gray-100">
+                <tr>
+                    <th class="px-6 py-3 text-sm font-medium uppercase tracking-wider text-[#625f5f]">
+                        <a asp-action="@aspAction"
+                           asp-route-sortBy="@sortByName"
+                           asp-route-search="@search"
+                           asp-route-pageIndex="@pageIndex"
+                           asp-route-role="@role"
+                           asp-route-verified="@verified"
+                           class="flex cursor-pointer items-center text-[#343131] hover:text-[#A04747] hover:!no-underline @(sortBy == "name_asc" ||  sortBy == "name_desc" ? "text-[#A04747]" : "")">
+                            Name
+                            @(sortBy == "name_asc" ? Html.Raw(SortUpIcon) :
+                                (sortBy == "name_desc" ? Html.Raw(SortDownIcon) : Html.Raw(SortIcon)))
+                        </a>
+                    </th>
+
+                    <th class="px-6 py-3 text-left text-sm font-medium uppercase tracking-wider text-[#625f5f]">
+                        <a asp-action="@aspAction"
+                           asp-route-sortBy="@sortByEmail"
+                           asp-route-search="@search"
+                           asp-route-pageIndex="@pageIndex"
+                           asp-route-role="@role"
+                           asp-route-verified="@verified"
+                           class="flex cursor-pointer items-center text-[#343131] hover:text-[#A04747] hover:!no-underline @(sortBy == "email_asc" ||  sortBy == "email_desc" ? "text-[#A04747]" : "")">
+                            Email
+                            @(sortBy == "email_asc" ? Html.Raw(SortUpIcon) :
+                                (sortBy == "email_desc" ? Html.Raw(SortDownIcon) : Html.Raw(SortIcon)))
+                        </a>
+                    </th>
+
+                    <!-- Role Dropdown Filter -->
+                    <th class="px-6 py-3 text-left text-sm font-medium uppercase tracking-wider text-[#625f5f]">
+                        <div class="relative">
+                            <button class="flex cursor-pointer items-center uppercase text-[#343131] hover:text-[#A04747] @(!string.IsNullOrEmpty(role) ? "text-[#A04747]" : "")" id="roleDropdown">
+                                Role @Html.Raw(DropdownIcon)
+                            </button>
+                            <div class="absolute mt-1 hidden rounded-md border bg-white" id="roleDropdownMenu">
+                                <a asp-action="@aspAction"
+                                   asp-route-role=""
+                                   class="block px-4 py-2 text-[#343131] hover:bg-gray-100 hover:!no-underline hover:text-[#A04747]">All</a>
+                                @foreach (var r in ViewBag.Roles)
+                                {
+                                    <a asp-action="@aspAction"
+                                       asp-route-role="@r.Name"
+                                       class="block px-4 py-2 text-[#343131] hover:bg-gray-100 hover:!no-underline hover:text-[#A04747]">@r.Name</a>
+                                }
+                            </div>
+                        </div>
+                    </th>
+
+                    <!-- Verified Dropdown Filter -->
+                    <th class="py-3 pl-6 text-left text-sm font-medium uppercase tracking-wider text-[#625f5f]">
+                        <div class="relative">
+                            <button class="flex cursor-pointer items-center pl-6 uppercase text-[#343131] hover:text-[#A04747] @(verified.HasValue ? "text-[#A04747]" : "")" id="verifiedDropdown">
+                                Verified @Html.Raw(DropdownIcon)
+                            </button>
+
+                            <div class="absolute mt-1 hidden space-y-2 rounded-md border bg-white hover:!no-underline hover:text-[#A04747]" id="verifiedDropdownMenu">
+                                <a class="block px-4 py-2 text-sm text-[#343131] hover:bg-gray-100 hover:!no-underline hover:text-[#A04747]"
+                                   asp-action="@aspAction"
+                                   asp-route-sortBy="@sortBy"
+                                   asp-route-search="@search"
+                                   asp-route-role="@role"
+                                   asp-route-verified="">All</a>
+                                <a class="block px-4 py-2 text-sm text-[#343131] hover:bg-gray-100 hover:!no-underline hover:text-[#A04747]"
+                                   asp-action="@aspAction"
+                                   asp-route-sortBy="@sortBy"
+                                   asp-route-search="@search"
+                                   asp-route-role="@role"
+                                   asp-route-verified="true">Verified</a>
+                                <a class="block px-4 py-2 text-sm text-[#343131] hover:bg-gray-100 hover:!no-underline hover:text-[#A04747]"
+                                   asp-action="@aspAction"
+                                   asp-route-sortBy="@sortBy"
+                                   asp-route-search="@search"
+                                   asp-route-role="@role"
+                                   asp-route-verified="false">Unverified</a>
+                            </div>
+                        </div>
+                    </th>
+
+                    <th class="cursor-default py-3 text-left text-sm font-medium uppercase tracking-wider text-[#625f5f]">Action</th>
+                </tr>
+            </thead>
+
+            <tbody class="divide-y divide-gray-200 bg-white">
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="6" class="whitespace-nowrap px-6 py-3 text-center text-sm text-[#625f5f]">
+                            @(string.IsNullOrEmpty(search) ? "No users found." : "No users found matching the criteria.")
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model)
+                    {
+                        await Html.RenderPartialAsync("_EditUserModal", item);
+                        <tr class="hover:bg-gray-100">
+                            <td class="cursor-default whitespace-nowrap px-6 py-3 text-sm text-[#343131]">
+                                <div class="flex items-center">
+                                    <img src="https://ui-avatars.com/api/?name=@item.FirstName+@item.LastName&format=svg" alt="Profile Image" class="mr-3 h-8 w-8 rounded-full">
+                                    @Html.DisplayFor(modelItem => item.FirstName) @Html.DisplayFor(modelItem => item.LastName)
+                                </div>
+                            </td>
+                            <td class="px-6 py-3 text-sm text-[#625f5f]">@Html.DisplayFor(modelItem => item.Email)</td>
+                            <td class="px-6 py-3 text-sm text-[#625f5f]">@Html.DisplayFor(modelItem => item.RoleId)</td>
+                            <td class="py-3 pl-12 text-left text-sm">
+                                @if (item.IsVerified)
+                                {
+                                    <span class="flex items-center gap-1 text-green-600">
+                                        @Html.Raw(UserVerifiedIcon)Verified
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="flex items-center gap-1 text-red-600">
+                                        @Html.Raw(UserUnverifiedIcon)Not Verified
+                                    </span>
+                                }
+                            </td>
+
+                            <td class="py-3 pl-6 text-left">
+                                <div class="relative">
+                                    <button data-userid="@item.UserId" class="actionDropdownBtn flex cursor-pointer items-center px-6 text-[#343131] hover:text-[#A04747] focus:outline-none">
+                                        @Html.Raw(EllipsisVIcon)
+                                    </button>
+
+                                    @*Action Dropdown Menu AMBOT NLNG GAJUD LATER NLNG YAN*@
+                                    <div id="actionDropdownMenu-@item.UserId"
+                                         class="actionDropdownMenu z-10 ring-1 ring-opacity-5 absolute right-0 mt-2 hidden w-48 origin-top-right rounded-md bg-white text-left shadow-lg ring-black">
+                                        <div class="space-y-1 py-1">
+                                            <!-- Edit User -->
+                                            <a href="javascript:void(0);"
+                                               onclick="displayEditModal(
+                                                            '@item.UserId','@item.FirstName'
+                                                            ,'@item.LastName','@item.MiddleName'
+                                                            ,'@item.Suffix','@item.Email'
+                                                            ,'@item.RoleId','@item.IsVerified')"
+                                               class="flex items-center px-4 py-2 text-sm text-[#343131] hover:bg-gray-100 hover:text-[#A04747] hover:!no-underline">
+                                                @Html.Raw(UpdateIcon)
+                                                <span>Update</span>
+                                            </a>
+
+                                            <!-- Reset Password -->
+                                            <button onclick="displayResetPasswordModal('@item.UserId', '@item.FirstName')"
+                                                    class="flex w-full items-center px-4 py-2 text-left text-sm text-blue-600 hover:bg-gray-100 hover:text-blue-800">
+                                                @Html.Raw(ResetPasswordIcon)
+                                                <span>Reset Password</span>
+                                            </button>
+
+                                            <!-- Delete User -->
+                                            <button type="button" onclick="displayDeleteModal('@item.UserId', '@item.FirstName')"
+                                                    class="flex w-full items-center px-4 py-2 text-left text-sm text-red-600 hover:bg-gray-100 hover:text-red-800">
+                                                    @Html.Raw(DeleteIcon)
+                                                <span>Delete</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <nav class="flex justify-center pt-3">
+        <ul class="pagination flex items-center">
+            @if (Model.HasPreviousPage)
+            {
+                <li class="page-item">
+                    <a class="page-link flex items-center border px-3 py-1 !text-[#7A1515] hover:!text-[#A04747]"
+                       asp-action="@aspAction" 
+                        asp-route-pageIndex="@(Model.PageIndex - 1)" 
+                        asp-route-sortBy="@sortBy"
+                        asp-route-search="@search">
+                        @Html.Raw(PaginationLeft)
+                    </a>
+                </li>
+            }
+            @for (int i = 1; i <= Model.TotalPages; i++)
+            {
+                <li class="page-item @(i == Model.PageIndex ? "active" : "")">
+                    <a class="page-link border px-3 py-1 @(i == Model.PageIndex ? "!text-white hover:!bg-[#A04747]" : "!text-[#7A1515] hover:!text-[#A04747]")"
+                       asp-action="@aspAction" 
+                        asp-route-pageIndex="@i" 
+                        asp-route-sortBy="@sortBy" 
+                        asp-route-search="@search">
+                         @i
+                    </a>
+                </li>
+            }
+            @if (Model.HasNextPage)
+            {
+                <li class="page-item">
+                    <a class="page-link border px-3 py-1 !text-[#7A1515] hover:!text-[#A04747]"
+                       asp-action="@aspAction" 
+                        asp-route-pageIndex="@(Model.PageIndex + 1)" 
+                        asp-route-sortBy="@sortBy" 
+                        asp-route-search="@search">
+                        @Html.Raw(PaginationRight)
+                    </a>
+                </li>
+            }
+        </ul>
+    </nav>
+</div>
+
+<!-- Values passed to the js files -->
+<div id="tempDataContainer" data-success="@TempData["SuccessMessage"]" data-error="@TempData["ErrorMessage"]"></div>
+<input type="hidden" id="baseUrl" value="@Url.Action("GetAllUsers", "User")" />
+<input type="hidden" id="resetUrl" value="@Url.Action("ResetPassword", "User")" />
+<input type="hidden" id="deleteUrl" value="@Url.Action("Delete", "User")" />
+
+@section Scripts{
+    <script src="~/js/delete.js"></script>
+    <script src="~/js/toastrNotification.js"></script>
+    <script src="~/js/user.js"></script>
+    <script>
+        document.addEventListener('click', function (e) {
+            const actionBtn = e.target.closest('.actionDropdownBtn');
+            if (actionBtn) {
+                const userId = actionBtn.dataset.userid;
+                const menu = document.getElementById(`actionDropdownMenu-${userId}`);
+                menu.classList.toggle('hidden');
+                document.querySelectorAll('.actionDropdownMenu').forEach(m => {
+                    if (m.id !== `actionDropdownMenu-${userId}`) {
+                        m.classList.add('hidden');
+                    }
+                });
+                return;
+            }
+
+            if (!e.target.closest('.actionDropdownMenu') && !e.target.closest('.actionDropdownBtn')) {
+                document.querySelectorAll('.actionDropdownMenu').forEach(menu => {
+                    menu.classList.add('hidden');
+                });
+            }
+
+            if (e.target.closest('#roleDropdown')) {
+                document.getElementById('roleDropdownMenu').classList.toggle('hidden');
+                return;
+            }
+
+            if (e.target.closest('#verifiedDropdown')) {
+                document.getElementById('verifiedDropdownMenu').classList.toggle('hidden');
+                return;
+            }
+            if (!e.target.closest('#roleDropdownMenu') && !e.target.closest('#roleDropdown')) {
+                document.getElementById('roleDropdownMenu').classList.add('hidden');
+            }
+            if (!e.target.closest('#verifiedDropdownMenu') && !e.target.closest('#verifiedDropdown')) {
+                document.getElementById('verifiedDropdownMenu').classList.add('hidden');
+            }
+        });
+    </script>
+}
